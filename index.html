@@ -11,8 +11,10 @@
 <div class="row">照片主色<select id="count" aria-label="色塊數量" style="width:auto;padding:6px 12px;font-size:16px"><option value="5">五色</option><option value="3">三色</option></select><button id="reset">重新取色</button></div><div class="row"><input class="chip" type="color" aria-label="主色一"><input class="chip" type="color" aria-label="主色二"><input class="chip" type="color" aria-label="主色三"><input class="chip" type="color" aria-label="主色四"><input class="chip" type="color" aria-label="主色五"></div>
 <label>相機型號<input id="camera" placeholder="例：Fujifilm X-M5" maxlength="60"></label><label>地點<input id="place" placeholder="例：Kyoyo" maxlength="80"></label>
 <label>輸出比例<select id="ratio" style="margin-top:6px;font-size:16px">
-<option value="auto">IG 貼文 · 自動適配</option><option value="1440">直式 3:4 · 個人檔案格線</option><option value="1350">直式 4:5</option><option value="1080">正方形 1:1</option><option value="566">橫式 1.91:1</option><option value="original">原白框比例 · 高解析度</option></select></label>
-<small id="size"></small><button id="save">下載照片　↓ JPG</button></aside></main>
+<option value="auto">IG 貼文 · 自動適配</option><option value="1440">直式 3:4 · 個人檔案格線</option><option value="1350">直式 4:5</option><option value="1080">正方形 1:1</option><option value="566">橫式 1.91:1</option><option value="original">原白框比例 · 不限 IG</option></select></label>
+<label>輸出畫質<select id="quality" style="margin:6px 0;font-size:16px">
+<option value="hd">高畫質 JPG · 依原圖解析度</option><option value="png">無損 PNG · 檔案較大</option><option value="safe">手機相容 JPG · 最高 1,600 萬像素</option><option value="ig">輕量 JPG · 寬 1080 px</option></select></label>
+<small id="size"></small><button id="save">下載照片　↓ JPG</button><p id="result" role="status"></p></aside></main>
 <footer>照片只在你的裝置處理<small>拾色 / 01</small></footer>
 <script>/*MIT License
 
@@ -88,30 +90,43 @@ chips.forEach(el=>{
 })
 function draw(c=view){
  if(!photo)return
- const W=photo.naturalWidth,H=photo.naturalHeight,s=Math.min(1,(c===view?1500:6000)/Math.max(W,H),Math.sqrt(13500000/(W*(H+.16*W))))
+ const W=photo.naturalWidth,H=photo.naturalHeight,quality=$('quality').value
  const mode=$('ratio').value,original=mode==='original'
  const aspect=H/W,colors=palettes[$('count').value]
  const spaceRatio=colors.length===5 ? .005 : .0088
  const sideRatio=(.2-spaceRatio*(colors.length-1))/colors.length
- c.width=original?Math.round(W*s*1.05):1080
- c.height=original?Math.round(W*s*(aspect+.0625+sideRatio)):mode==='auto'?Math.max(566,Math.min(1440,Math.round(1080*(aspect+.0625+sideRatio)/1.05))):Number(mode)
+ // Layout in logical units. Only the preview uses a small canvas.
+ const width=1080,natural=width*(aspect+.0625+sideRatio)/1.05
+ const height=original?natural:mode==='auto'?Math.max(566,Math.min(1440,natural)):Number(mode)
  const crop=!original && $('frame').value==='crop'
- const minMargin=Math.round(c.width/42)
- // Center the photograph and caption as a unit, with matching outer margins.
- const excess=aspect+.025+sideRatio-1
- const fit=excess>0?(c.width*(1+excess)-c.height)/(2*excess):0
- const m=crop||original?minMargin:Math.max(minMargin,Math.ceil(fit))
- const w=c.width-2*m,b=w*sideRatio,gap=crop?m*.75:w*.01875
- const h=crop?c.height-m-2*gap-b:w*aspect
- const top=crop?m:(c.height-h-gap-b)/2,y=top+h+gap
+ const minMargin=width/42
+ const fit=(width-(height-2*minMargin)/(aspect+.01875+sideRatio))/2
+ const m=crop||original?minMargin:Math.max(minMargin,fit)
+ const w=width-2*m,b=w*sideRatio,gap=crop?m*.75:w*.01875
+ const h=crop?height-m-2*gap-b:w*aspect
+ const top=crop?m:(height-h-gap-b)/2,y=top+h+gap
  const sw=Math.min(W,H*w/h),sh=Math.min(H,W*h/w),pos=Number($('position').value)/100
- const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,c.width,c.height);g.imageSmoothingQuality='high'
- g.drawImage(photo,(W-sw)*pos,(H-sh)*pos,sw,sh,m,top,w,h)
+ const nativeScale=Math.min(W/w,H/h)
+ const limit=quality==='safe'?15990000:47980000
+ const scale=quality==='ig'?1:Math.min(nativeScale,Math.sqrt(limit/(width*height)),16000/Math.max(width,height))
+ const outW=Math.max(1,Math.round(width*scale)),outH=Math.max(1,Math.round(height*scale))
+ const preview=Math.min(1,1500/height)
+ c.width=c===view?Math.round(width*preview):outW
+ c.height=c===view?Math.round(height*preview):outH
+ const g=c.getContext('2d')
+ if(!g)throw Error('canvas')
+ g.fillStyle='white';g.fillRect(0,0,c.width,c.height);g.imageSmoothingQuality='high'
+ const zoom=c===view?preview:scale
+ g.scale(zoom,zoom)
+ g.drawImage(photo,(W-sw)*pos,(H-sh)*pos,sw,sh,Math.round(m*zoom)/zoom,Math.round(top*zoom)/zoom,w,h)
  if(c===view){
   $('frame').disabled=original
   $('shift').hidden=!crop||Math.max(W-sw,H-sh)<1
   $('axis').textContent=H-sh>W-sw?'保留上方 ← 裁切位置 → 保留下方':'保留左側 ← 裁切位置 → 保留右側'
-  $('size').textContent=original?'依照片尺寸輸出，不限制 IG 比例':c.width+' × '+c.height+' px（含白框）'
+  $('size').textContent='原圖 '+W+' × '+H+' px · 含框 '+outW+' × '+outH+' px'+(quality!=='ig'&&scale<nativeScale?'（已縮小）':'')
+  $('save').textContent='下載照片　↓ '+(quality==='png'?'PNG':'JPG')
+  $('result').textContent=''
+
  }
  colors.forEach((color,i)=>{g.fillStyle=color;g.fillRect(m+i*(b+w*spaceRatio),y,b,b)})
  g.fillStyle='#181818';g.font=w*.02464+'px Arial,sans-serif';g.textAlign='right';g.textBaseline='middle'
@@ -138,7 +153,22 @@ window.ondragover=e=>e.preventDefault()
 window.ondrop=e=>{e.preventDefault();if(e.dataTransfer.files.length)load(e.dataTransfer.files[0])}
 document.oninput=()=>draw()
 $('reset').onclick=()=>photo&&palette()
-$('save').onclick=()=>{if(!photo)return;const c=document.createElement('canvas');draw(c);const a=document.createElement('a');a.download=base+'-拾色.jpg';c.toBlob(blob=>{if(!blob){$('status').textContent='匯出失敗，請縮小照片後重試。';return}a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)},'image/jpeg',.97)}
+$('save').onclick=async()=>{
+ if(!photo)return
+ const c=document.createElement('canvas'),png=$('quality').value==='png',a=document.createElement('a')
+ a.download=base+'-拾色.'+(png?'png':'jpg')
+ $('save').disabled=true
+ $('result').textContent='正在匯出…'
+ try{
+  draw(c)
+  const blob=await new Promise(resolve=>c.toBlob(resolve,png?'image/png':'image/jpeg',$('quality').value==='ig' ? .97 : 1))
+  if(!blob)throw Error('encode')
+  a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+  $('result').textContent='已匯出 '+c.width+' × '+c.height+' px · '+(blob.size/1048576).toFixed(1)+' MB'
+ }catch{
+  $('result').textContent='裝置無法匯出此尺寸，請改選手機相容或輕量 JPG。'
+ }finally{c.width=c.height=1;$('save').disabled=false}
+}
 load()
 if('serviceWorker' in navigator && (location.hostname==='localhost'||location.hostname.endsWith('.github.io'))){
  navigator.serviceWorker.register('./sw.js').catch(()=>console.warn('離線快取尚未完成'))
