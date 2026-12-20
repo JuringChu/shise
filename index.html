@@ -61,18 +61,31 @@ function palette(){
  while(chosen.length<5){
  const score=(q,i)=>groups[i][3]*(chosen.length?Math.min(18000,...chosen.map(p=>dist(p,q))):1)
  let k=0;centers.forEach((q,i)=>{if(score(q,i)>score(centers[k],k))k=i});chosen.push(centers[k])}
- const light=([r,g,b])=>.2126*r+.7152*g+.0722*b
- for(const n of [3,5]) palettes[n]=chosen.slice(0,n).sort((a,b)=>light(a)-light(b)).map(rgb=>'#'+rgb.map(x=>Math.round(x).toString(16).padStart(2,'0')).join(''))
+ for(const n of [3,5]) palettes[n]=chosen.slice(0,n).map(rgb=>'#'+rgb.map(x=>Math.round(x).toString(16).padStart(2,'0')).join('')).sort(byLight)
  showPalette()
 }
 const palettes={}
+function brightness(hex){
+ const [r,g,b]=hex.slice(1).match(/../g).map(x=>parseInt(x,16))
+ return .2126*r+.7152*g+.0722*b
+}
+function byLight(a,b){return brightness(a)-brightness(b)}
 function showPalette(){
  const n=Number($('count').value)
  chips.forEach((el,i)=>{el.hidden=i>=n;el.style.width=(94/n)+'%';if(i<n&&palettes[n])el.value=palettes[n][i]})
  draw()
 }
 $('count').onchange=showPalette
-chips.forEach((el,i)=>el.oninput=()=>{if(photo)palettes[$('count').value][i]=el.value})
+chips.forEach(el=>{
+ function updateColors(){
+  if(!photo)return
+  const n=Number($('count').value)
+  palettes[n]=chips.slice(0,n).map(chip=>chip.value).sort(byLight)
+ }
+ // Keep the active picker attached to its color until the edit is committed.
+ el.oninput=updateColors
+ el.onchange=()=>{updateColors();showPalette()}
+})
 function draw(c=view){
  if(!photo)return
  const W=photo.naturalWidth,H=photo.naturalHeight,s=Math.min(1,(c===view?1500:6000)/Math.max(W,H),Math.sqrt(13500000/(W*(H+.16*W))))
