@@ -9,7 +9,7 @@
 <div id="shift" hidden><label><span id="axis"></span><input id="position" type="range" min="0" max="100" value="50" style="accent-color:#205448;padding:0"></label></div>
 <p id="status" role="status">建議使用相機原始 JPG，保留拍攝資訊。</p><hr>
 <div class="row">照片主色<select id="count" aria-label="色塊數量" style="width:auto;padding:6px 12px;font-size:16px"><option value="5">五色</option><option value="3">三色</option></select><button id="reset">重新取色</button></div><div class="row"><input class="chip" type="color" aria-label="主色一"><input class="chip" type="color" aria-label="主色二"><input class="chip" type="color" aria-label="主色三"><input class="chip" type="color" aria-label="主色四"><input class="chip" type="color" aria-label="主色五"></div>
-<label>相機型號<input id="camera" placeholder="例：FUJIFILM X-M5" maxlength="60"></label><label>地點<input id="place" placeholder="例：Kyoyo" maxlength="80"></label>
+<label>相機型號<input id="camera" placeholder="例：Fujifilm X-M5" maxlength="60"></label><label>地點<input id="place" placeholder="例：Kyoyo" maxlength="80"></label>
 <label>輸出比例<select id="ratio" style="margin-top:6px;font-size:16px">
 <option value="auto">IG 貼文 · 自動適配</option><option value="1440">直式 3:4 · 個人檔案格線</option><option value="1350">直式 4:5</option><option value="1080">正方形 1:1</option><option value="566">橫式 1.91:1</option><option value="original">原白框比例 · 高解析度</option></select></label>
 <small id="size"></small><button id="save">下載照片　↓ JPG</button></aside></main>
@@ -124,9 +124,11 @@ async function load(f){
  if(n!==serial)return
  $('position').value=50;photo=img;base=f?f.name.replace(/\.[^.]+$/,''):'sample'
  const model=t?.Model?.trim()||'',make=t?.Make?.trim()||''
- $('camera').value=[model.toLowerCase().includes(make.toLowerCase())?'':make,model].filter(Boolean).join(' ')
+ const detected=[model.toLowerCase().includes(make.toLowerCase())?'':make,model].filter(Boolean).join(' ')
+ const fallback=!model&&(!make||/^fujifilm$/i.test(make))
+ $('camera').value=fallback||/^X-M5$/i.test(detected)?'Fujifilm X-M5':detected.replace(/^fujifilm\b/i,'Fujifilm')
  $('place').value=f?'':'Kyoyo'
- if(f){$('caption').textContent=f.name;$('status').textContent=model?'已讀取相機型號，地點可自行填寫。':'找不到相機型號，可手動填寫或留白。'}
+ if(f){$('caption').textContent=f.name;$('status').textContent=model?'已讀取相機型號，地點可自行填寫。':fallback?'未讀到型號，已預填 Fujifilm X-M5，可自行修改。':'只讀到相機品牌，可補上型號。'}
  palette()
  }catch(e){$('status').textContent='無法讀取這張照片，請改用 JPG 或 PNG。'}finally{if(f)URL.revokeObjectURL(url)}
 }
